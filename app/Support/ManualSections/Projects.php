@@ -16,7 +16,7 @@ class Projects
 
                     ['h', 'The project list'],
                     ['p', 'The list shows top-level projects. Search by number or title, and filter by status. Each row carries the project number, title, status, health and progress.'],
-                    ['p', 'A project engineer’s list holds only their own projects — the ones they registered or are named project manager of. The dashboard still counts every project.'],
+                    ['p', 'A project engineer’s list holds only their own projects — the ones that name them as project manager. Naming another engineer moves the project to that engineer’s list. The dashboard still counts every project.'],
                     ['ul', [
                         'Progress is the effective completion — a parent project rolls up the progress of its sub-projects rather than reporting its own figure alone.',
                         'Health compares actual progress against where the schedule says the project should be today. A project behind that line reads as Delayed.',
@@ -57,7 +57,7 @@ class Projects
                     ['h', 'What you may change'],
                     ['ul', [
                         'The administrator and the assistant manager may edit any project.',
-                        'A project engineer may edit projects they registered.',
+                        'A project engineer may edit projects that name them as project manager. Reassigning a project hands it over: the new engineer may edit it and the previous one no longer can. Sub-projects are reassigned one by one.',
                         'The three PMD and division sign-off offices, department managers and division manager users have a read-only view.',
                     ]],
                 ],

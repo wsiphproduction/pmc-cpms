@@ -55,7 +55,7 @@ class Reporting
                 'title' => 'Reports',
                 'blocks' => [
                     ['path', 'Top bar > Reports'],
-                    ['p', 'The accomplishment report is a project engineer’s record of their own work: every project they registered, with the weekly progress reports filed against each. It downloads as an Excel workbook.'],
+                    ['p', 'The accomplishment report is a project engineer’s record of their own work: every project they are in charge of, with the weekly progress reports filed against each. It downloads as an Excel workbook.'],
 
                     ['h', 'Generating one'],
                     ['ol', [

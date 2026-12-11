@@ -20,7 +20,7 @@ class ReportController extends Controller
         $user = $request->user();
 
         // Preview counts so the page can say what an export would contain.
-        $projectIds = Project::where('created_by', $user->id)->pluck('id');
+        $projectIds = Project::handledBy($user)->pluck('id');
 
         return Inertia::render('reports/index', [
             'summary' => [
@@ -32,8 +32,8 @@ class ReportController extends Controller
     }
 
     /**
-     * Accomplishment report for the signed-in engineer: every project they
-     * registered, plus the weekly progress reports filed against each. The
+     * Accomplishment report for the signed-in engineer: every project they are
+     * in charge of, plus the weekly progress reports filed against each. The
      * optional date range filters the weekly reports, not the projects, so a
      * period export still shows the full project list for context.
      */
@@ -67,7 +67,7 @@ class ReportController extends Controller
     /** @return Collection<int, Project> */
     private function engineerProjects(User $user, ?string $from, ?string $to): Collection
     {
-        return Project::where('created_by', $user->id)
+        return Project::handledBy($user)
             ->with([
                 'parent:id,project_no',
                 'manager:id,name',

@@ -14,8 +14,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Accomplishment report for one project engineer: the projects they registered
- * and the weekly progress reports filed against each.
+ * Accomplishment report for one project engineer: the projects they are in
+ * charge of and the weekly progress reports filed against each.
  *
  * Three sheets — a project summary, every weekly report, and the checklist
  * answers behind those reports.
@@ -83,7 +83,7 @@ class AccomplishmentReportWriter
             ['Email', (string) $this->engineer->email],
             ['Report Period', $this->periodLabel()],
             ['Generated', now()->format('M d, Y h:i A')],
-            ['Projects Registered', $this->projects->count()],
+            ['Projects Handled', $this->projects->count()],
             ['Weekly Reports Filed', $reports->count()],
         ]) + 1;
 
@@ -114,7 +114,7 @@ class AccomplishmentReportWriter
         }
 
         if ($this->projects->isEmpty()) {
-            $sheet->setCellValue("A{$row}", 'No projects registered by this engineer.');
+            $sheet->setCellValue("A{$row}", 'No projects assigned to this engineer.');
             $sheet->mergeCells("A{$row}:K{$row}");
             $sheet->getStyle("A{$row}")->getFont()->setItalic(true);
             $row++;

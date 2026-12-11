@@ -497,6 +497,35 @@ class Project extends Model
         return $onTrackRatio < $kpiThreshold ? 'Delayed' : 'On-Time';
     }
 
+    // ── Engineer in charge ────────────────────────────────────────────────
+    //
+    // The project manager named on the project. Only a project that names
+    // nobody falls back to whoever registered it, so handing a project to
+    // another engineer moves it off the previous one's hands entirely —
+    // `created_by` keeps recording who encoded it, and nothing more.
+
+    public function engineerInChargeId(): ?int
+    {
+        return $this->project_manager_id ?? $this->created_by;
+    }
+
+    public function isHandledBy(User $user): bool
+    {
+        return $this->engineerInChargeId() === $user->id;
+    }
+
+    /** Query counterpart of isHandledBy(). */
+    public function scopeHandledBy(Builder $query, User|int $user): Builder
+    {
+        $userId = $user instanceof User ? $user->id : $user;
+
+        return $query->where(fn (Builder $q) => $q
+            ->where('project_manager_id', $userId)
+            ->orWhere(fn (Builder $unassigned) => $unassigned
+                ->whereNull('project_manager_id')
+                ->where('created_by', $userId)));
+    }
+
     // ── Department ownership ──────────────────────────────────────────────
 
     /**
@@ -504,14 +533,6 @@ class Project extends Model
      * run the whole portfolio, so for them this is a no-op; a department user
      * sees only their own department's work.
      */
-    /** The projects an engineer handles: registered by them, or with them as project manager. */
-    public function scopeHandledBy(Builder $query, User $user): Builder
-    {
-        return $query->where(fn (Builder $q) => $q
-            ->where('created_by', $user->id)
-            ->orWhere('project_manager_id', $user->id));
-    }
-
     public function scopeVisibleTo(Builder $query, ?User $user): Builder
     {
         if ($user === null || $user->hasRole(User::INTERNAL_ROLES)) {

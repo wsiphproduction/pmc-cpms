@@ -185,7 +185,7 @@ it('notifies both when the manager is a different engineer', function () {
     $manager = makeEngineerForPortal();
     $project = makeProjectForPortal($this->engineer, $manager);
 
-    $this->actingAs($this->engineer)->post(route('hub.rfq.store', $project), [
+    $this->actingAs($manager)->post(route('hub.rfq.store', $project), [
         'contractor_name' => 'Beta Builders',
     ])->assertRedirect();
     $this->app['auth']->logout();
@@ -208,7 +208,7 @@ it('copies procurement on exactly one of the team mails', function () {
     $manager = makeEngineerForPortal();
     $project = makeProjectForPortal($this->engineer, $manager);
 
-    $this->actingAs($this->engineer)->post(route('hub.rfq.store', $project), [
+    $this->actingAs($manager)->post(route('hub.rfq.store', $project), [
         'contractor_name' => 'Beta Builders',
     ])->assertRedirect();
     $this->app['auth']->logout();

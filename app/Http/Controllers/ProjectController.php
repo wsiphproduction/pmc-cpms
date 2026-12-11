@@ -67,7 +67,12 @@ class ProjectController extends Controller
                     ->orWhere('title', 'like', "%{$search}%")
                     ->orWhere('project_manager_name', 'like', "%{$search}%")
                     ->orWhere('dept_owner', 'like', "%{$search}%")
-                    ->orWhereHas('creator', fn ($creator) => $creator->where('name', 'like', "%{$search}%"));
+                    // Whoever registered it counts only while no manager is
+                    // named — else a reassigned project still turns up under
+                    // its previous engineer's name.
+                    ->orWhere(fn ($unassigned) => $unassigned
+                        ->whereNull('project_manager_id')
+                        ->whereHas('creator', fn ($creator) => $creator->where('name', 'like', "%{$search}%")));
             });
         }
 
@@ -83,10 +88,10 @@ class ProjectController extends Controller
             }
         }
 
-        // The engineer in charge is the one who registered the project — an
-        // exact id match, unlike the free-text fields above.
+        // The engineer in charge now, not whoever first registered the project
+        // — an exact id match, unlike the free-text fields above.
         if ($request->filled('engineer')) {
-            $query->where('created_by', $request->integer('engineer'));
+            $query->handledBy($request->integer('engineer'));
         }
 
         // The date the project was registered.
@@ -121,9 +126,10 @@ class ProjectController extends Controller
             // Advanced search filters by the denormalized project_manager_name column, not the user id.
             'managers' => User::orderBy('name')->get(['name'])
                 ->map(fn (User $user) => ['value' => (string) $user->name, 'label' => $user->name]),
-            // Only engineers who have actually registered a listed project, so
-            // no choice in the dropdown is guaranteed to come back empty.
-            'engineers' => User::whereIn('id', Project::whereNull('parent_id')->whereNotNull('created_by')->select('created_by'))
+            // Only engineers in charge of a listed project, so no choice in
+            // the dropdown is guaranteed to come back empty.
+            'engineers' => User::whereIn('id', Project::whereNull('parent_id')
+                ->selectRaw('COALESCE(project_manager_id, created_by)'))
                 ->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $user) => ['value' => (string) $user->id, 'label' => $user->name]),
         ]);

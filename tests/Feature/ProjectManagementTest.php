@@ -166,8 +166,7 @@ it('numbers a new project after the highest top-level number, ignoring sub-proje
 });
 
 it('updates project status and writes a log', function () {
-    $user = makeApproverUser();
-    $manager = User::factory()->create();
+    $user = $manager = makeApproverUser();
     seedProjectMasterData();
 
     $this->actingAs($user)->post(route('projects.store'), projectPayload($manager));
@@ -192,18 +191,23 @@ it('updates project status and writes a log', function () {
     ]);
 });
 
-it('lets an approver edit only the projects they created', function () {
+it('lets an approver edit only the projects they are in charge of', function () {
     $creator = makeApproverUser();
     $otherApprover = makeApproverUser();
-    $manager = User::factory()->create();
+    $manager = makeApproverUser();
     seedProjectMasterData();
 
     $this->actingAs($creator)->post(route('projects.store'), projectPayload($manager));
     $project = Project::firstOrFail();
 
-    $this->actingAs($creator)
+    $this->actingAs($manager)
         ->get(route('projects.edit', $project))
         ->assertOk();
+
+    // Registering it for another engineer does not make it theirs to edit.
+    $this->actingAs($creator)
+        ->get(route('projects.edit', $project))
+        ->assertForbidden();
 
     $this->actingAs($otherApprover)
         ->get(route('projects.edit', $project))
@@ -327,14 +331,90 @@ it('filters the project index by the engineer in charge', function () {
             ->has('engineers', 2));
 });
 
-it('lists only the projects an engineer handles, registered or managed', function () {
+it('moves a reassigned project from its previous engineer to the new one', function () {
+    $previous = makeApproverUser();
+    $previous->update(['name' => 'Engr. Previous Holder']);
+    $next = makeApproverUser();
+    $next->update(['name' => 'Engr. Next Holder']);
+
+    $project = Project::create([
+        'project_no'           => 'PRJ-2026-0001',
+        'title'                => 'Warehouse Rehab',
+        'project_manager_id'   => $previous->id,
+        'project_manager_name' => $previous->name,
+        'site'                 => 'Main Plant',
+        'asset_id'             => 'Asset A',
+        'class_name'           => 'Major',
+        'priority'             => 'P1 - Urgent',
+        'status_key'           => 'PLANNING',
+        'work_force'           => 'In-house Team',
+        'wr_no'                => 'WR-1',
+        'wr_date'              => '2026-05-04',
+        'dept_owner'           => 'Engineering',
+        'cost_code'            => 'CC-001',
+        'category'             => 'Renovation',
+        'service_type'         => 'Design-Build',
+        'deadline'             => '2026-06-04',
+        'created_by'           => $previous->id,
+    ]);
+
+    Role::firstOrCreate(['name' => 'admin']);
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+
+    // Reassigned the way an admin does it: the Project Manager field on the edit form.
+    seedProjectMasterData();
+    $this->actingAs($admin)
+        ->put(route('projects.update', $project), projectPayload($next, ['title' => 'Warehouse Rehab']))
+        ->assertSessionHasNoErrors();
+    $project->refresh();
+    expect($project->project_manager_id)->toBe($next->id)
+        ->and($project->created_by)->toBe($previous->id); // still on record as the encoder
+
+    $listed = fn (User $as, array $query = []) => collect(
+        $this->actingAs($as)->get(route('projects.index', $query))->viewData('page')['props']['projects']['data']
+    )->pluck('project_no')->all();
+
+    // The Engineer In-Charge filter and the search box both follow the new engineer.
+    expect($listed($admin, ['engineer' => $next->id]))->toBe(['PRJ-2026-0001'])
+        ->and($listed($admin, ['engineer' => $previous->id]))->toBe([])
+        ->and($listed($admin, ['search' => 'Next Holder']))->toBe(['PRJ-2026-0001'])
+        ->and($listed($admin, ['search' => 'Previous Holder']))->toBe([]);
+
+    $this->actingAs($admin)->get(route('projects.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('engineers', 1)
+            ->where('engineers.0.value', (string) $next->id));
+
+    // So do each engineer's own list and the accomplishment report…
+    expect($listed($next))->toBe(['PRJ-2026-0001'])
+        ->and($listed($previous))->toBe([]);
+
+    $this->actingAs($next)->get(route('reports.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('summary.projects', 1));
+    $this->actingAs($previous)->get(route('reports.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('summary.projects', 0));
+
+    // …and the right to work on it. The previous engineer can still open it.
+    $this->actingAs($next)->get(route('projects.edit', $project))->assertOk();
+    $this->actingAs($previous)->get(route('projects.edit', $project))->assertForbidden();
+    $this->actingAs($previous)->get(route('projects.show', $project))->assertOk();
+
+    foreach (['update', 'delete', 'manageEmsReports', 'manageBillingStatus'] as $ability) {
+        expect($next->can($ability, $project))->toBeTrue()
+            ->and($previous->can($ability, $project))->toBeFalse();
+    }
+});
+
+it('lists only the projects an engineer is in charge of', function () {
     $mine  = makeApproverUser();
     $other = makeApproverUser();
 
     foreach ([
-        ['PRJ-2026-0001', $mine->id, null],       // registered by them
+        ['PRJ-2026-0001', $mine->id, null],       // registered by them, no manager named
         ['PRJ-2026-0002', $other->id, $mine->id], // named as its project manager
         ['PRJ-2026-0003', $other->id, null],      // someone else's
+        ['PRJ-2026-0004', $mine->id, $other->id], // registered by them, since handed over
     ] as [$projectNo, $createdBy, $managerId]) {
         Project::create([
             'project_no'   => $projectNo,
@@ -495,8 +575,7 @@ it('reports no sub-projects for a project without children', function () {
 });
 
 it('records actual start and end dates from the edit form while the project is ongoing', function () {
-    $user = makeApproverUser();
-    $manager = User::factory()->create();
+    $user = $manager = makeApproverUser();
     seedProjectMasterData();
 
     $this->actingAs($user)->post(route('projects.store'), projectPayload($manager));
@@ -537,8 +616,7 @@ it('records actual start and end dates from the edit form while the project is o
 });
 
 it('rejects an actual end date before the actual start date', function () {
-    $user = makeApproverUser();
-    $manager = User::factory()->create();
+    $user = $manager = makeApproverUser();
     seedProjectMasterData();
 
     $this->actingAs($user)->post(route('projects.store'), projectPayload($manager));
@@ -552,8 +630,7 @@ it('rejects an actual end date before the actual start date', function () {
 });
 
 it('keeps the certificate details when the edit form changes the actual dates', function () {
-    $user = makeApproverUser();
-    $manager = User::factory()->create();
+    $user = $manager = makeApproverUser();
     seedProjectMasterData();
 
     $this->actingAs($user)->post(route('projects.store'), projectPayload($manager));
@@ -573,8 +650,7 @@ it('keeps the certificate details when the edit form changes the actual dates', 
 });
 
 it('counts projects in calendar days unless set to working days', function () {
-    $user = makeApproverUser();
-    $manager = User::factory()->create();
+    $user = $manager = makeApproverUser();
     seedProjectMasterData();
 
     $this->actingAs($user)->post(route('projects.store'), projectPayload($manager))->assertRedirect();
