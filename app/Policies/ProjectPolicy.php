@@ -42,12 +42,13 @@ class ProjectPolicy
     {
         // Admins manage everything. Assistant managers cover for project
         // engineers — they can take over any project (e.g. when the assigned
-        // engineer is absent). A project engineer manages only their own.
+        // engineer is absent). A project engineer manages only the ones they
+        // are in charge of, so a reassigned project goes with its new engineer.
         if ($user->hasRole(['admin', 'assistant_manager'])) {
             return true;
         }
 
-        return $user->hasRole('approver') && $project->created_by === $user->id;
+        return $user->hasRole('approver') && $project->isHandledBy($user);
     }
 
     public function delete(User $user, Project $project): bool
@@ -56,9 +57,8 @@ class ProjectPolicy
     }
 
     /**
-     * EMS Survey Reports are raised by the project engineer assigned to the
-     * project: the one who registered it or the one named as its project
-     * manager. Admins and assistant managers keep the ability, as they cover
+     * EMS Survey Reports are raised by the project engineer in charge of the
+     * project. Admins and assistant managers keep the ability, as they cover
      * for engineers everywhere else in the hub.
      */
     public function manageEmsReports(User $user, Project $project): bool
@@ -67,14 +67,13 @@ class ProjectPolicy
             return true;
         }
 
-        return $user->hasRole('approver')
-            && in_array($user->id, [(int) $project->created_by, (int) $project->project_manager_id], true);
+        return $user->hasRole('approver') && $project->isHandledBy($user);
     }
 
     /**
-     * Billing status may be changed by the assigned project manager or the
-     * project engineer who created the project. Admins and assistant managers
-     * administer / cover for engineers, so they retain the ability too.
+     * Billing status may be changed by the engineer in charge, whatever role
+     * they hold. Admins and assistant managers administer / cover for
+     * engineers, so they retain the ability too.
      */
     public function manageBillingStatus(User $user, Project $project): bool
     {
@@ -82,7 +81,6 @@ class ProjectPolicy
             return true;
         }
 
-        return (int) $project->created_by === (int) $user->id
-            || ((int) $project->project_manager_id === (int) $user->id && $project->project_manager_id !== null);
+        return $project->isHandledBy($user);
     }
 }

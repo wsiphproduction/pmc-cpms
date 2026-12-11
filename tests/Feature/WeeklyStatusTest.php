@@ -140,6 +140,29 @@ describe('index', function () {
                 ->where('reports.data.0.can_manage', true));
     });
 
+    it('follows a reassigned project to its new engineer', function () {
+        $previous = makeWeeklyStatusEngineer();
+        $next     = makeWeeklyStatusEngineer();
+        $project  = makeWeeklyStatusProject($previous, ['project_manager_id' => $next->id]);
+
+        $project->weeklyReports()->create([
+            'week_code'      => 'W2-AUG',
+            'completion_pct' => 40,
+            'submitted_date' => '2026-08-05',
+            'created_by'     => $previous->id,
+        ]);
+
+        $this->actingAs($next)->get(route('weekly-status.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('projects', 1)
+                ->where('reports.data.0.can_manage', true));
+
+        $this->actingAs($previous)->get(route('weekly-status.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('projects', 0)
+                ->has('reports.data', 0));
+    });
+
     it('pages the reports, fifteen at a time, newest first', function () {
         $engineer = makeWeeklyStatusEngineer();
         $project  = makeWeeklyStatusProject($engineer);

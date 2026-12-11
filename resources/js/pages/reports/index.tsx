@@ -60,7 +60,7 @@ export default function ReportsIndex({ summary }: Props) {
                 </div>
 
                 <p style={{ fontSize: '13px', color: '#475569', lineHeight: 1.6, margin: '0 0 16px' }}>
-                    An Excel workbook covering the projects you registered as{' '}
+                    An Excel workbook covering the projects you are in charge of as{' '}
                     <strong style={{ color: '#0f172a' }}>{summary.engineer_name}</strong> and the weekly
                     progress reports filed against each — a project summary, every weekly report, and the
                     site checklist answers behind them.

@@ -29,8 +29,8 @@ class Hub
                     ['p', 'Document items — such as Scope of Work, Bill of Quantities or As-Built Drawings — all work the same way: describe the file, attach it (up to 20 MB), and click Upload File. Safety Risk Assessment, Geological Assessment, Billing Validation Report and the two completion certificates are signed electronically — see Documents with Electronic Approval.'],
 
                     ['h', 'Who can change what here'],
-                    ['p', 'Editing anything in the hub needs edit rights on the project: the administrator and the assistant manager on any project, a project engineer on projects they registered. Everyone else who can see the project — the sign-off offices, department managers, division manager users — sees the same tabs read-only.'],
-                    ['note', 'Billing status is the one exception. It can also be set by the project manager assigned to the project, even where they did not register it.'],
+                    ['p', 'Editing anything in the hub needs edit rights on the project: the administrator and the assistant manager on any project, a project engineer on projects they are in charge of. Everyone else who can see the project — the sign-off offices, department managers, division manager users — sees the same tabs read-only.'],
+                    ['note', 'The engineer in charge is the project manager named on the project, whoever registered it. When a project is reassigned, the new engineer gains these rights and the previous one sees the project read-only.'],
 
                     ['h', 'Files in the hub'],
                     ['p', 'Any file attached anywhere in the hub is versioned. Replacing a file keeps the record and adds a version rather than overwriting history, and an earlier version can be put back in front at any time. See Files, Versions and Attachments.'],
@@ -339,7 +339,7 @@ class Hub
                         'Save.',
                     ]],
                     ['p', 'Approving updates what the project records as paid. Every status change is logged with your name, the time and your remarks.'],
-                    ['note', 'Billing status is the one hub action open to the assigned project manager as well as to the engineer who registered the project — plus, as always, the administrator and the assistant manager.'],
+                    ['note', 'Billing status is set by the project manager named on the project — plus, as always, the administrator and the assistant manager.'],
                 ],
             ],
 
@@ -442,7 +442,7 @@ class Hub
                         'MEPEO Manager — approves it (Approved by), which completes it.',
                     ]],
                     ['h', 'Creating and submitting one'],
-                    ['p', 'Only the project engineer assigned to the project — the one who registered it, or the one named as its project manager — can create one, along with the Assistant Manager and the administrator. A project may have as many as it needs.'],
+                    ['p', 'Only the project engineer in charge of the project — the one named as its project manager — can create one, along with the Assistant Manager and the administrator. A project may have as many as it needs.'],
                     ['ol', [
                         'Click New Environmental Impact Assessment. The header starts from the project and its latest NTP: date requested, location, contractor and target dates. Correct any of them.',
                         'Below the header is the assessment: tick the Major Activities and Environmental Aspects that apply (writing anything else in Others), and describe the Other Scope of Work, the Environmental Impacts and their Mitigation. The Status and Remarks/Comments are not on your form: MEPEO fills those in.',

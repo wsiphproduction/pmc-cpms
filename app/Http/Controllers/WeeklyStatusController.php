@@ -40,9 +40,10 @@ class WeeklyStatusController extends Controller
         $reports = ProjectWeeklyReport::whereIn('project_id', $projectIds)
             ->when($filters['week'] !== '', fn ($q) => $q->where('week_code', $filters['week']))
             ->when($filters['project'] !== '', fn ($q) => $q->where('project_id', (int) $filters['project']))
-            // created_by is read by the project-update policy behind can_manage;
-            // without it every engineer's row reads as not theirs.
-            ->with(['ntp:id,ntp_no,contractor_name', 'project:id,project_no,title,created_by', 'creator:id,name'])
+            // project_manager_id and created_by are read by the project-update
+            // policy behind can_manage; leave either out and rows read as
+            // belonging to the wrong engineer.
+            ->with(['ntp:id,ntp_no,contractor_name', 'project:id,project_no,title,project_manager_id,created_by', 'creator:id,name'])
             ->latest('submitted_date')
             ->latest('id')
             ->paginate(15)
@@ -412,8 +413,8 @@ class WeeklyStatusController extends Controller
     }
 
     /**
-     * Projects this user may file a weekly status for: the ones they created or
-     * are the assigned manager of, sub-projects included. Admins and assistant
+     * Projects this user may file a weekly status for: the ones they are the
+     * engineer in charge of, sub-projects included. Admins and assistant
      * managers cover for engineers, so they see everything — the same split the
      * project-update policy draws.
      */
@@ -423,9 +424,7 @@ class WeeklyStatusController extends Controller
         $user  = $request->user();
 
         if (! $user->hasRole(['admin', 'assistant_manager'])) {
-            $query->where(fn ($q) => $q
-                ->where('created_by', $user->id)
-                ->orWhere('project_manager_id', $user->id));
+            $query->handledBy($user);
         }
 
         return $query;
