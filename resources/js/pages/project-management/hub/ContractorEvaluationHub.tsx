@@ -144,7 +144,10 @@ function HeaderModal({ project, definition, contractors, evaluation, onClose }: 
         period_label:    evaluation?.period_label ?? '',
         period_start:    evaluation?.period_start ?? '',
         period_end:      evaluation?.period_end ?? '',
-        contractor_name: evaluation?.contractor_name ?? contractors[0] ?? '',
+        // Only a contractor on this project's NTPs and on Master Data may be chosen.
+        contractor_name: evaluation
+            ? contractors.find(c => c.toLowerCase() === evaluation.contractor_name.trim().toLowerCase()) ?? ''
+            : contractors[0] ?? '',
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
@@ -170,7 +173,7 @@ function HeaderModal({ project, definition, contractors, evaluation, onClose }: 
             size="560px"
             footer={<>
                 <button type="button" onClick={onClose} style={btn('#fff', '#475569', '#cbd5e1')}>Cancel</button>
-                <button type="button" onClick={save} disabled={saving} style={btn(TONE, '#fff')}>{saving ? 'Saving…' : evaluation ? 'Save' : 'Create Evaluation'}</button>
+                <button type="button" onClick={save} disabled={saving || contractors.length === 0} style={{ ...btn(TONE, '#fff'), opacity: contractors.length === 0 ? 0.5 : 1 }}>{saving ? 'Saving…' : evaluation ? 'Save' : 'Create Evaluation'}</button>
             </>}
         >
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
@@ -192,13 +195,21 @@ function HeaderModal({ project, definition, contractors, evaluation, onClose }: 
                 </Field>
                 <div style={{ gridColumn: '1 / -1' }}>
                     <Field label="Contractor">
-                        <input style={inputStyle} list="cpe-contractors" value={form.contractor_name} onChange={set('contractor_name')} placeholder="Contractor being evaluated" />
-                        <datalist id="cpe-contractors">{contractors.map(c => <option key={c} value={c} />)}</datalist>
+                        <select style={inputStyle} value={form.contractor_name} onChange={set('contractor_name')} disabled={contractors.length === 0}>
+                            {(contractors.length === 0 || form.contractor_name === '') && <option value="">— Select contractor —</option>}
+                            {contractors.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
                         {errors.contractor_name && <div style={{ color: '#dc2626', fontSize: '11.5px', marginTop: '4px' }}>{errors.contractor_name}</div>}
                     </Field>
-                    <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
-                        Suggested from this project’s NTPs. A name matching a contractor on Master Data links the evaluation to that contractor’s profile.
-                    </div>
+                    {contractors.length === 0 ? (
+                        <div style={{ fontSize: '11.5px', color: '#b45309', marginTop: '6px' }}>
+                            No contractor can be evaluated yet. A contractor needs an NTP on this project and a record on the Master Data contractor list.
+                        </div>
+                    ) : (
+                        <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '6px' }}>
+                            Contractors with an NTP on this project that are also on the Master Data contractor list.
+                        </div>
+                    )}
                 </div>
             </div>
         </Modal>

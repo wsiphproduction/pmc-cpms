@@ -942,9 +942,8 @@ class ProjectController extends Controller
                 'classifications' => config('contractor_evaluation.classifications'),
                 'period_types'    => collect(config('contractor_evaluation.period_types'))->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             ],
-            // The contractors on this project's live NTPs — the usual subject of an evaluation.
-            'contractors' => $project->ntps()->where('status', '!=', 'rejected')->latest('id')->pluck('contractor_name')
-                ->filter()->unique()->values(),
+            // The only contractors an evaluation may name: on a live NTP here and on Master Data.
+            'contractors' => ContractorEvaluation::eligibleContractors($project),
         ];
     }
 

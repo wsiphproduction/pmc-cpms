@@ -200,6 +200,7 @@ it('raises a record for each corrective action when an evaluation is approved, o
     $asst     = ncrUser(User::ROLE_PMD_ASST_MANAGER);
     $manager  = ncrUser(User::ROLE_PMD_DEPT_MANAGER);
     $project  = ncrProject($engineer);
+    Supplier::firstOrCreate(['company' => 'Acme Builders'], ['is_active' => true]);
 
     $this->actingAs($engineer)->post(route('hub.evaluations.store', $project), [
         'period_type' => 'monthly', 'period_label' => 'October 2026', 'contractor_name' => 'Acme Builders',

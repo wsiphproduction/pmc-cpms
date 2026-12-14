@@ -31,7 +31,7 @@ class ContractorEvaluationController extends Controller
 
     public function store(Request $request, Project $project): RedirectResponse
     {
-        $data = $this->validatedHeader($request);
+        $data = $this->validatedHeader($request, $project);
 
         $evaluation = DB::transaction(function () use ($project, $data, $request) {
             $evaluation = $project->contractorEvaluations()->create([
@@ -57,7 +57,7 @@ class ContractorEvaluationController extends Controller
     {
         $this->ensureOwnOpen($project, $evaluation);
 
-        $data = $this->validatedHeader($request);
+        $data = $this->validatedHeader($request, $project);
 
         $evaluation->update([
             ...$data,
@@ -260,9 +260,14 @@ class ContractorEvaluationController extends Controller
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private function validatedHeader(Request $request): array
+    /**
+     * The evaluation's details. The contractor must be one this project may be
+     * evaluated on — on one of its live NTPs and on Master Data — and is stored
+     * as the NTP spells it.
+     */
+    private function validatedHeader(Request $request, Project $project): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'period_type'     => ['required', Rule::in(array_keys(config('contractor_evaluation.period_types')))],
             'period_label'    => ['required', 'string', 'max:100'],
             'period_start'    => ['nullable', 'date'],
@@ -272,6 +277,22 @@ class ContractorEvaluationController extends Controller
             'period_label.required'    => 'Name the evaluation period, e.g. "October 2026" or "Q4 2026".',
             'contractor_name.required' => 'Name the contractor being evaluated.',
         ]);
+
+        $wanted = mb_strtolower(trim($data['contractor_name']));
+        $match = ContractorEvaluation::eligibleContractors($project)
+            ->first(fn (string $name) => mb_strtolower($name) === $wanted);
+
+        if ($match === null) {
+            $onNtp = $project->ntps()->where('status', '!=', 'rejected')
+                ->whereRaw('LOWER(TRIM(contractor_name)) = ?', [$wanted])
+                ->exists();
+
+            throw ValidationException::withMessages(['contractor_name' => $onNtp
+                ? 'This contractor is not on the Master Data contractor list. Add it there first.'
+                : 'This contractor has no NTP on this project. Only a contractor issued an NTP here can be evaluated.']);
+        }
+
+        return [...$data, 'contractor_name' => $match];
     }
 
     private function ensureOwnOpen(Project $project, ContractorEvaluation $evaluation): void

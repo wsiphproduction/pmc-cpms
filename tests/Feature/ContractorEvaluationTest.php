@@ -2,6 +2,7 @@
 
 use App\Models\ContractorEvaluation;
 use App\Models\Project;
+use App\Models\ProjectNtp;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\ContractorEvaluationScoring as Scoring;
@@ -22,7 +23,31 @@ function cpeUser(string $role): User
     return $user;
 }
 
+/** A project whose contractor, Acme Builders, holds an NTP on it and is on Master Data. */
 function cpeProject(User $engineer): Project
+{
+    $project = cpeBareProject($engineer);
+
+    cpeNtp($project, 'Acme Builders');
+    Supplier::firstOrCreate(['company' => 'Acme Builders'], ['is_active' => true]);
+
+    return $project;
+}
+
+function cpeNtp(Project $project, string $contractor, string $status = 'issued'): ProjectNtp
+{
+    return ProjectNtp::create([
+        'project_id'      => $project->id,
+        'ntp_no'          => 'NTP-' . uniqid(),
+        'contractor_name' => $contractor,
+        'baseline_start'  => '2026-01-01',
+        'baseline_end'    => '2026-06-01',
+        'approved_cost'   => 100000,
+        'status'          => $status,
+    ]);
+}
+
+function cpeBareProject(User $engineer): Project
 {
     return Project::create([
         'project_no'           => 'PRJ-CPE-' . uniqid(),
@@ -115,14 +140,67 @@ it('classifies a project score by the framework bands', function () {
 it('creates an evaluation with all eight categories and links the contractor on master data', function () {
     $engineer = cpeUser(User::ROLE_ENGINEER);
     $project  = cpeProject($engineer);
-    $supplier = Supplier::create(['company' => 'Acme Builders', 'is_active' => true]);
+    $supplier = Supplier::where('company', 'Acme Builders')->firstOrFail();
 
     $evaluation = cpeCreate($this, $engineer, $project, ['contractor_name' => '  acme builders ']);
 
     expect($evaluation->control_no)->toStartWith('CPE-')
         ->and($evaluation->status)->toBe(ContractorEvaluation::STATUS_DRAFT)
+        ->and($evaluation->contractor_name)->toBe('Acme Builders')
         ->and($evaluation->supplier_id)->toBe($supplier->id)
         ->and($evaluation->categories()->count())->toBe(8);
+});
+
+it('refuses a contractor that has no NTP on the project', function () {
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    Supplier::create(['company' => 'Other Builders', 'is_active' => true]);
+
+    // On Master Data, but its only NTP is on another project or was rejected.
+    cpeNtp(cpeBareProject($engineer), 'Other Builders');
+    cpeNtp($project, 'Other Builders', 'rejected');
+
+    $this->actingAs($engineer)->post(route('hub.evaluations.store', $project), [
+        'period_type' => 'monthly', 'period_label' => 'October 2026', 'contractor_name' => 'Other Builders',
+    ])->assertSessionHasErrors(['contractor_name' => 'This contractor has no NTP on this project. Only a contractor issued an NTP here can be evaluated.']);
+
+    expect(ContractorEvaluation::count())->toBe(0);
+});
+
+it('refuses a contractor on the NTP that is not on the master data list', function () {
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    cpeNtp($project, 'Unlisted Builders');
+
+    $this->actingAs($engineer)->post(route('hub.evaluations.store', $project), [
+        'period_type' => 'monthly', 'period_label' => 'October 2026', 'contractor_name' => 'Unlisted Builders',
+    ])->assertSessionHasErrors(['contractor_name' => 'This contractor is not on the Master Data contractor list. Add it there first.']);
+
+    expect(ContractorEvaluation::count())->toBe(0);
+});
+
+it('refuses to change a draft to a contractor that cannot be evaluated', function () {
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    $evaluation = cpeCreate($this, $engineer, $project);
+
+    $this->actingAs($engineer)->patch(route('hub.evaluations.update', [$project, $evaluation]), [
+        'period_type' => 'monthly', 'period_label' => 'October 2026', 'contractor_name' => 'Nobody Builders',
+    ])->assertSessionHasErrors('contractor_name');
+
+    expect($evaluation->fresh()->contractor_name)->toBe('Acme Builders');
+});
+
+it('offers only contractors with an NTP on the project and a master data record', function () {
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    cpeNtp($project, 'Unlisted Builders');
+    cpeNtp($project, 'Rejected Builders', 'rejected');
+    Supplier::create(['company' => 'Rejected Builders', 'is_active' => true]);
+
+    $this->actingAs($engineer)->get(route('projects.hub.eval-summary', $project))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('hub_data.contractors', ['Acme Builders']));
 });
 
 it('saves a category, scores it, and totals the evaluation once every category is rated', function () {

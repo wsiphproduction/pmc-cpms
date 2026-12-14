@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 /**
  * A project-level Contractor Performance Evaluation for one period.
@@ -109,6 +110,22 @@ class ContractorEvaluation extends Model
         $id = Supplier::whereRaw('LOWER(TRIM(company)) = ?', [mb_strtolower(trim($contractorName))])->value('id');
 
         return $id ? (int) $id : null;
+    }
+
+    /**
+     * The contractors this project may be evaluated on: named on one of its
+     * live (not rejected) NTPs *and* on Master Data, as the NTP spells them.
+     *
+     * @return Collection<int, string>
+     */
+    public static function eligibleContractors(Project $project): Collection
+    {
+        return $project->ntps()->where('status', '!=', 'rejected')->latest('id')->pluck('contractor_name')
+            ->map(fn ($name) => trim((string) $name))
+            ->filter()
+            ->unique(fn (string $name) => mb_strtolower($name))
+            ->filter(fn (string $name) => self::supplierIdFor($name) !== null)
+            ->values();
     }
 
     /** Still a draft: the engineer may rate, edit, submit or delete it. */
