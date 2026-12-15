@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ContractorEvaluation;
 use App\Models\Project;
 use App\Models\ProjectNtp;
 use App\Models\ProjectRfq;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\ContractorEvaluationScoring as Scoring;
 use App\Support\PdfRenderer;
 use Illuminate\Http\Response;
 
@@ -114,6 +116,62 @@ class PrintController extends Controller
             'completion'  => $project->completion,
             'signatories' => $this->signatories($project),
         ], "Completion Summary {$project->project_no}");
+    }
+
+    // ── Contractor Performance Evaluation (forms A–H) ────────────────────────
+
+    /** The whole evaluation: the summary sheet, then forms A–H, as one document. */
+    public function evaluation(Project $project, ContractorEvaluation $evaluation): Response
+    {
+        return $this->evaluationSheets($project, $evaluation, ['summary', ...array_keys(Scoring::categories())], 'All Forms');
+    }
+
+    /** The summary sheet alone: the eight category scores, the total and its classification. */
+    public function evaluationSummary(Project $project, ContractorEvaluation $evaluation): Response
+    {
+        return $this->evaluationSheets($project, $evaluation, ['summary'], 'Summary');
+    }
+
+    /** One category's form (A–H), filled in from the evaluation. */
+    public function evaluationForm(Project $project, ContractorEvaluation $evaluation, string $category): Response
+    {
+        abort_unless(Scoring::has($category), 404);
+
+        return $this->evaluationSheets($project, $evaluation, [$category], 'Form ' . Scoring::categories()[$category]['letter']);
+    }
+
+    /**
+     * Forms A–H with nothing rated, for scoring on paper at the site. The
+     * project's own details are filled in; the contractor, period and
+     * ratings are left for the evaluator. With a category, that form alone.
+     */
+    public function blankEvaluationForms(Project $project, ?string $category = null): Response
+    {
+        abort_unless($category === null || Scoring::has($category), 404);
+
+        $sheets = $category ? [$category] : ['summary', ...array_keys(Scoring::categories())];
+        $name   = $category ? 'Form ' . Scoring::categories()[$category]['letter'] : 'All Forms';
+
+        return $this->pdf->stream('print.contractor-evaluation', [
+            'project'    => $project,
+            'evaluation' => null,
+            'sheets'     => $sheets,
+        ], "Blank Contractor Evaluation {$name} {$project->project_no}");
+    }
+
+    /** @param  array<int, string>  $sheets  'summary' and/or category keys, in print order */
+    private function evaluationSheets(Project $project, ContractorEvaluation $evaluation, array $sheets, string $name): Response
+    {
+        abort_unless((int) $evaluation->project_id === (int) $project->id, 404);
+
+        // A category with no row yet prints as unrated; printing never writes.
+        $evaluation->load(['creator', 'categories.attachments', 'approvals.user', 'approvals.onBehalfOf']);
+
+        return $this->pdf->stream('print.contractor-evaluation', [
+            'project'    => $project,
+            'evaluation' => $evaluation,
+            'sheets'     => $sheets,
+        ], "{$evaluation->control_no} {$name}");
     }
 
     /**

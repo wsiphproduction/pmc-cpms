@@ -349,3 +349,136 @@ it('does not let someone without edit rights raise an evaluation', function () {
         'contractor_name' => 'Acme Builders',
     ])->assertForbidden();
 });
+
+// ── Printing forms A–H ───────────────────────────────────────────────────
+
+it('prints the summary and forms A to H, filled in from the evaluation', function () {
+    Storage::fake('public');
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    $evaluation = cpeCreate($this, $engineer, $project);
+    cpeRateAll($this, $engineer, $project, $evaluation, 4);
+
+    $this->actingAs($engineer)->post(route('hub.evaluations.category', [$project, $evaluation, 'hse']), [
+        'ratings'            => cpeRatings('hse', 4),
+        'comments'           => 'PPE lapses on the scaffold crew.',
+        'corrective_actions' => 'Retrain the scaffold crew on PPE.',
+    ])->assertSessionHasNoErrors();
+
+    $html = $this->actingAs($engineer)->get(route('print.evaluation', [$project, $evaluation]))
+        ->assertOk()->getContent();
+
+    expect($html)->toContain($evaluation->control_no)
+        ->toContain('PROJECT EVALUATION SUMMARY')
+        ->toContain('Acme Builders')
+        ->toContain('October 2026')
+        ->toContain('80.00 / 100')
+        ->toContain('Very Good')
+        ->toContain('PPE lapses on the scaffold crew.')
+        ->toContain('Retrain the scaffold crew on PPE.')
+        ->toContain('hse.pdf')
+        // Each form's own KPIs, from PMC's Word forms.
+        ->toContain('Milestone On-Time Completion Rate')
+        ->toContain('Action Resolution Rate')
+        // Still a draft: marked as such, and nobody's signature stamped.
+        ->toContain('class="draftmark"')
+        ->not->toContain('class="stamp"');
+
+    foreach (Scoring::categories() as $category) {
+        expect($html)->toContain("{$category['letter']}. " . mb_strtoupper($category['title']));
+    }
+});
+
+it('prints one form, or the summary alone', function () {
+    Storage::fake('public');
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    $evaluation = cpeCreate($this, $engineer, $project);
+
+    $form = $this->actingAs($engineer)->get(route('print.evaluation.form', [$project, $evaluation, 'quality']))
+        ->assertOk()->getContent();
+    expect($form)->toContain('B. QUALITY OF WORKMANSHIP AND TECHNICAL COMPLIANCE')
+        ->not->toContain('A. PROJECT SCHEDULE AND TIMELINESS')
+        ->not->toContain('PROJECT EVALUATION SUMMARY');
+
+    $summary = $this->actingAs($engineer)->get(route('print.evaluation.summary', [$project, $evaluation]))
+        ->assertOk()->getContent();
+    expect($summary)->toContain('PROJECT EVALUATION SUMMARY')
+        ->not->toContain('Rating Guide');
+
+    $this->actingAs($engineer)->get(route('print.evaluation.form', [$project, $evaluation, 'nonsense']))
+        ->assertNotFound();
+});
+
+it('stamps each signature the evaluation has been given', function () {
+    Storage::fake('public');
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $asst     = cpeUser(User::ROLE_PMD_ASST_MANAGER);
+    $manager  = cpeUser(User::ROLE_PMD_DEPT_MANAGER);
+    $project  = cpeProject($engineer);
+    $evaluation = cpeCreate($this, $engineer, $project);
+    cpeRateAll($this, $engineer, $project, $evaluation, 5);
+    $this->actingAs($engineer)->post(route('hub.evaluations.submit', [$project, $evaluation]));
+    $this->actingAs($asst)->patch(route('evaluations.approve', $evaluation));
+
+    $reviewed = $this->actingAs($engineer)->get(route('print.evaluation.summary', [$project, $evaluation]))->getContent();
+    expect($reviewed)->toContain('>EVALUATED<')
+        ->toContain('>REVIEWED<')
+        ->toContain($asst->name)
+        ->not->toContain('>APPROVED<')
+        ->not->toContain('class="draftmark"');
+
+    $this->actingAs($manager)->patch(route('evaluations.approve', $evaluation));
+
+    $approved = $this->actingAs($engineer)->get(route('print.evaluation.summary', [$project, $evaluation]))->getContent();
+    expect($approved)->toContain('>APPROVED<')
+        ->toContain($manager->name)
+        ->toContain('100.00 / 100')
+        ->toContain('Excellent');
+});
+
+it('prints blank forms with only the project filled in', function () {
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+
+    $all = $this->actingAs($engineer)->get(route('print.evaluation.blank', $project))
+        ->assertOk()->getContent();
+    // Titles are stored in capitals.
+    expect($all)->toContain('EVALUATED PROJECT')
+        ->toContain('Main Plant')
+        ->toContain('PROJECT EVALUATION SUMMARY')
+        ->toContain('H. COORDINATION AND RESPONSIVENESS')
+        ->not->toContain('Acme Builders')
+        ->not->toContain('class="draftmark"');
+
+    $one = $this->actingAs($engineer)->get(route('print.evaluation.blank', [$project, 'hse']))
+        ->assertOk()->getContent();
+    expect($one)->toContain('E. HEALTH, SAFETY AND ENVIRONMENTAL COMPLIANCE')
+        ->not->toContain('PROJECT EVALUATION SUMMARY');
+
+    $this->actingAs($engineer)->get(route('print.evaluation.blank', [$project, 'nonsense']))->assertNotFound();
+});
+
+it('will not print an evaluation through another project', function () {
+    Storage::fake('public');
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    $other    = cpeBareProject($engineer);
+    $evaluation = cpeCreate($this, $engineer, $project);
+
+    $this->actingAs($engineer)->get(route('print.evaluation', [$other, $evaluation]))->assertNotFound();
+});
+
+it('refuses an evaluation print to someone who cannot view the project', function () {
+    Storage::fake('public');
+    $engineer = cpeUser(User::ROLE_ENGINEER);
+    $project  = cpeProject($engineer);
+    $evaluation = cpeCreate($this, $engineer, $project);
+
+    Role::firstOrCreate(['name' => User::ROLE_REQUESTOR]);
+    $stranger = User::factory()->create(['department' => 'Some Other Department']);
+    $stranger->assignRole(User::ROLE_REQUESTOR);
+
+    $this->actingAs($stranger)->get(route('print.evaluation', [$project, $evaluation]))->assertForbidden();
+    $this->actingAs($stranger)->get(route('print.evaluation.blank', $project))->assertForbidden();
+});

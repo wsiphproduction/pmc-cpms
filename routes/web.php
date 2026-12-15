@@ -167,6 +167,13 @@ Route::middleware(['auth'])->group(function () {
         Route::get('projects/{project}/print/ntp/{ntp}', [PrintController::class, 'ntp'])->name('print.ntp');
         Route::get('projects/{project}/print/acceptance', [PrintController::class, 'acceptance'])->name('print.acceptance');
         Route::get('projects/{project}/print/completion-summary', [PrintController::class, 'completionSummary'])->name('print.completion-summary');
+
+        // Contractor Performance Evaluation forms A–H: one evaluation filled
+        // in (all, the summary, or one form), or blank for scoring on paper.
+        Route::get('projects/{project}/print/evaluations/blank/{category?}', [PrintController::class, 'blankEvaluationForms'])->name('print.evaluation.blank');
+        Route::get('projects/{project}/print/evaluations/{evaluation}', [PrintController::class, 'evaluation'])->name('print.evaluation');
+        Route::get('projects/{project}/print/evaluations/{evaluation}/summary', [PrintController::class, 'evaluationSummary'])->name('print.evaluation.summary');
+        Route::get('projects/{project}/print/evaluations/{evaluation}/{category}', [PrintController::class, 'evaluationForm'])->name('print.evaluation.form');
     });
 
     // Replacing the file on any project record — the slot names which module.

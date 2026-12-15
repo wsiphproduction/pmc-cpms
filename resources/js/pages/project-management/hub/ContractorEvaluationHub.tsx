@@ -97,6 +97,11 @@ function visit(section: string, projectId: number, evaluationId?: number) {
     router.visit(url, { preserveScroll: true });
 }
 
+/** A printed form opens in its own tab: a PDF, or a page that opens the print dialog. */
+function openPrint(url: string) {
+    window.open(url, '_blank');
+}
+
 // ── Small pieces ───────────────────────────────────────────────────────────
 
 function StatusPill({ row }: { row: EvaluationRow }) {
@@ -340,6 +345,10 @@ function SummaryView({ project, evaluation, evaluations, definition, canEdit, on
                             </button>
                             <button type="button" onClick={() => onSign('return')} style={btn('#fff', '#b45309', '#fed7aa')}>Return for Revision</button>
                         </>}
+                        <div style={{ flex: 1 }} />
+                        <button type="button" onClick={() => openPrint(route('print.evaluation.summary', [project.id, evaluation.id]))} style={btn('#fff', '#475569', '#cbd5e1')}>Print Summary</button>
+                        <button type="button" onClick={() => openPrint(route('print.evaluation', [project.id, evaluation.id]))} style={btn('#fff', '#475569', '#cbd5e1')}
+                            title="The summary sheet and forms A–H in one document">Print All Forms</button>
                     </div>
                 </div>
                 <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '4px' }}>
@@ -377,7 +386,9 @@ function SummaryView({ project, evaluation, evaluations, definition, canEdit, on
                                     </td>
                                     <td style={{ padding: '10px 12px', fontSize: '12px', color: data?.form ? '#16a34a' : '#94a3b8' }}>{data?.form ? 'Attached' : '—'}</td>
                                     <td style={{ padding: '10px 12px', fontSize: '12px', color: '#475569' }}>{data?.evidence.length ?? 0}</td>
-                                    <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                                    <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                        <button type="button" onClick={() => openPrint(route('print.evaluation.form', [project.id, evaluation.id, cat.key]))}
+                                            title={`Print form ${cat.letter}`} style={{ ...btn('#fff', '#475569', '#cbd5e1'), marginRight: '6px' }}>Print</button>
                                         <button type="button" onClick={() => visit('eval-' + cat.key, project.id, evaluation.id)} style={btn('#fff', TONE, '#ddd6fe')}>
                                             {editable ? 'Rate' : 'View'}
                                         </button>
@@ -585,6 +596,9 @@ function CategoryForm({ project, evaluation, category, definition, canEdit }: {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                 {prev && <button type="button" onClick={() => visit('eval-' + prev.key, project.id, evaluation.id)} style={btn('#fff', '#475569', '#cbd5e1')}>← {prev.letter}. {prev.title}</button>}
                 <div style={{ flex: 1 }} />
+                <button type="button" onClick={() => openPrint(route('print.evaluation.blank', [project.id, category.key]))} style={btn('#fff', '#475569', '#cbd5e1')}
+                    title="This form with nothing rated, for scoring on paper">Blank Form</button>
+                <button type="button" onClick={() => openPrint(route('print.evaluation.form', [project.id, evaluation.id, category.key]))} style={btn('#fff', '#475569', '#cbd5e1')}>Print Form</button>
                 <button type="button" onClick={() => visit('eval-summary', project.id, evaluation.id)} style={btn('#fff', TONE, '#ddd6fe')}>Summary</button>
                 {editable && <button type="button" onClick={save} disabled={saving} style={btn(TONE, '#fff')}>{saving ? 'Saving…' : 'Save'}</button>}
                 {next && <button type="button" onClick={() => visit('eval-' + next.key, project.id, evaluation.id)} style={btn('#fff', '#475569', '#cbd5e1')}>{next.letter}. {next.title} →</button>}
@@ -638,6 +652,8 @@ export default function ContractorEvaluationHub({ project, category, evaluations
                 ) : <span style={{ fontSize: '12.5px', color: '#94a3b8' }}>None yet</span>}
                 {evaluation && <StatusPill row={evaluation} />}
                 <div style={{ flex: 1 }} />
+                <button type="button" onClick={() => openPrint(route('print.evaluation.blank', project.id))} style={btn('#fff', '#475569', '#cbd5e1')}
+                    title="Forms A–H and the summary sheet with nothing rated, for scoring on paper">Blank Forms</button>
                 {canEdit && <button type="button" onClick={() => setHeaderModal('new')} style={btn(TONE, '#fff')}>+ New Evaluation</button>}
             </div>
 
